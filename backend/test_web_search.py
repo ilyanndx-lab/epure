@@ -315,6 +315,32 @@ class WebSearchOfflineTest(unittest.TestCase):
         self.assertEqual(calls_after_first, 1)
         self.assertEqual(fake.call_count, 1)  # 2e appel servi par le cache
 
+    def test_les_rangs_de_l_outil_ne_modifient_pas_le_cache(self):
+        """Deux appels sur la même requête peuvent avoir des décalages différents."""
+        from core.llm import _executer_outil_web_search
+
+        sources = [
+            ResultatWeb(1, "Alpha", "https://example.org/a", "A", "ddg-instant"),
+            ResultatWeb(2, "Beta", "https://example.org/b", "B", "ddg-instant"),
+        ]
+        args = {"requete": "lettres"}
+        with (
+            mock.patch.object(websearch, "_instant_answer", return_value=(sources, None)) as recherche,
+            # Sans enrichissement, les résultats sont ceux du cache.
+            mock.patch("core.webcontent.recuperer_contenu", side_effect=lambda resultats, *a, **kw: resultats),
+        ):
+            texte, decales = _executer_outil_web_search(args, rang_de_depart=2)
+            suivant, sans_decalage = _executer_outil_web_search(args)
+
+        recherche.assert_called_once_with("lettres")
+        self.assertEqual([r.rang for r in decales], [3, 4])
+        self.assertIn("[4] Beta", texte)
+        self.assertEqual([r.rang for r in sans_decalage], [1, 2])
+        self.assertIn("[2] Beta", suivant)
+        self.assertEqual(chat_router._sources_citees("Voir [2].", sans_decalage), [
+            {"rang": 2, "titre": "Beta", "url": "https://example.org/b"},
+        ])
+
     def test_echec_reseau_non_mis_en_cache(self):
         """Un 403/timeout mis en cache 300s, c'est cinq minutes d'échecs sur
         une requête qui aurait pu réussir au 2e essai — ne doit jamais arriver."""
