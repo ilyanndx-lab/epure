@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Generator, Optional
 
@@ -647,8 +648,9 @@ def _executer_outil_web_search(
     if not resultats:
         return "Aucun résultat exploitable pour cette recherche.", []
     if rang_de_depart:
-        for r in resultats:
-            r.rang += rang_de_depart
+        # Les résultats non enrichis sont partagés avec le cache. Le décalage
+        # des citations ne vaut que pour cet appel.
+        resultats = [replace(r, rang=r.rang + rang_de_depart) for r in resultats]
     texte = (
         "Résultats de recherche web (cite-les par leur numéro entre crochets, "
         "ex. [1] — n'écris JAMAIS d'URL, ne cite JAMAIS un numéro absent de "
